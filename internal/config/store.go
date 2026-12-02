@@ -165,11 +165,21 @@ func (d Dir) LoadTokens() (*Tokens, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &Tokens{}
-	if err := json.Unmarshal(b, t); err != nil {
+	var saved struct {
+		Tokens
+		UUID        string `json:"uuid"`
+		BusinessUID string `json:"business_uid"`
+	}
+	if err := json.Unmarshal(b, &saved); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	return t, nil
+	if saved.UID == "" {
+		saved.UID = saved.UUID
+	}
+	if saved.BizUID == "" {
+		saved.BizUID = saved.BusinessUID
+	}
+	return &saved.Tokens, nil
 }
 
 // SaveTokens writes tokens.json atomically.

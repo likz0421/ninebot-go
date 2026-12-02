@@ -67,6 +67,7 @@ func newBusinessForCmd() (*api.Client, *config.Dir, error) {
 // the real iOS app skips business_login entirely and uses the
 // passport JWT + a cached business UID directly.
 func ensureBusinessUID(c *api.Client, d *config.Dir, tok *config.Tokens) error {
+	c.Tokens = tok
 	if tok.BizUID != "" {
 		return nil
 	}

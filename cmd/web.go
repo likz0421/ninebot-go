@@ -201,9 +201,8 @@ func handleWebLogin(w http.ResponseWriter, r *http.Request) {
 		webFail(w, 500, err.Error())
 		return
 	}
-	if err := businessAfterLogin(client, &d, tok); err != nil {
-		_ = err
-	}
+	client.Tokens = tok
+	_ = businessAfterLogin(client, &d, tok)
 	_ = syncTokensToOrig(tok)
 	webWrite(w, 200, map[string]any{"ok": true})
 }
@@ -283,9 +282,8 @@ func handleWebLoginCode(w http.ResponseWriter, r *http.Request) {
 		webFail(w, 500, err.Error())
 		return
 	}
-	if err := businessAfterLogin(client, &d, tok); err != nil {
-		_ = err
-	}
+	client.Tokens = tok
+	_ = businessAfterLogin(client, &d, tok)
 	_ = syncTokensToOrig(tok)
 	webWrite(w, 200, map[string]any{"ok": true})
 }
