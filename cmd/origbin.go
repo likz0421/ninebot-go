@@ -63,23 +63,20 @@ func origConfigDir() string {
 	return ".ninebot"
 }
 
-// origTokens mirrors the token JSON format used by the original Python ninecli.
+// origTokens adds the original ninecli's fields to the Go token format.
+// Both clients can share the same tokens.json file.
 type origTokens struct {
+	config.Tokens
 	UUID                string `json:"uuid"`
 	Username            string `json:"username,omitempty"`
-	Phone               string `json:"phone,omitempty"`
 	Region              string `json:"region,omitempty"`
 	AreaCode            string `json:"areaCode,omitempty"`
-	AccessToken         string `json:"access_token"`
-	RefreshToken        string `json:"refresh_token,omitempty"`
 	AccessTokenValidity string `json:"accessTokenValidity,omitempty"`
 	BusinessUID         string `json:"business_uid,omitempty"`
 	SavedAt             int64  `json:"saved_at"`
 }
 
-// syncTokensToOrig writes our tokens in the original binary's format
-// so that the original binary can use them for encrypted-channel operations.
-// It preserves existing fields (like business_uid) that we may not have.
+// syncTokensToOrig makes the saved tokens readable by both clients.
 func syncTokensToOrig(tok *config.Tokens) error {
 	dir := origConfigDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -91,21 +88,20 @@ func syncTokensToOrig(tok *config.Tokens) error {
 		_ = json.Unmarshal(b, &existing)
 	}
 	ot := origTokens{
-		UUID:         tok.UID,
-		Username:     existing.Username,
-		Phone:        tok.Phone,
-		Region:       "bj",
-		AreaCode:     "86",
-		AccessToken:  tok.AccessToken,
-		RefreshToken: tok.RefreshToken,
-		BusinessUID:  tok.BizUID,
-		SavedAt:      time.Now().Unix(),
+		Tokens:      *tok,
+		UUID:        tok.UID,
+		Region:      "bj",
+		AreaCode:    "86",
+		BusinessUID: tok.BizUID,
+		SavedAt:     time.Now().Unix(),
 	}
-	// Preserve existing business_uid if we don't have one
-	if ot.BusinessUID == "" {
-		ot.BusinessUID = existing.BusinessUID
+	if tok.UID != "" && existing.UUID == tok.UID {
+		ot.Username = existing.Username
+		if ot.BusinessUID == "" {
+			ot.BusinessUID = existing.BusinessUID
+		}
 	}
-	if ot.AccessTokenValidity == "" && existing.AccessTokenValidity != "" {
+	if tok.AccessToken != "" && existing.AccessToken == tok.AccessToken {
 		ot.AccessTokenValidity = existing.AccessTokenValidity
 	}
 	if tok.ExpiresAt > 0 {
@@ -115,7 +111,20 @@ func syncTokensToOrig(tok *config.Tokens) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "tokens.json"), append(b, '\n'), 0o600)
+	f, err := os.CreateTemp(dir, "tokens-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, writeErr := f.Write(append(b, '\n'))
+	closeErr := f.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, "tokens.json"))
 }
 
 // removeOrigTokens deletes the tokens file from the original binary's config dir.

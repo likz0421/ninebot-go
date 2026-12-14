@@ -180,7 +180,7 @@ button{font-family:inherit}
 </div>
 
 <script>
-var state = { authed:false, vehicles:[], sel:null, tab:'status', tabData:null };
+var state = { authed:false, vehicles:[], vehicleStatus:'点击“刷新”加载车辆', sel:null, tab:'status', tabData:null };
 var pendingOp = null;
 
 function $(id){ return document.getElementById(id) }
@@ -259,25 +259,33 @@ async function doLoginCode(){
 
 async function logout(){
   try{ await api('/api/logout',{method:'POST'}) }catch(e){}
-  state={authed:false,vehicles:[],sel:null,tab:'status',tabData:null};
+  state={authed:false,vehicles:[],vehicleStatus:'点击“刷新”加载车辆',sel:null,tab:'status',tabData:null};
   renderAuth(); renderVehicles(); toast('已退出');
 }
 
 async function refreshAll(){
   var btn=$('btn-refresh'); busy(btn,true,'加载');
+  var current = state;
+  current.vehicleStatus = '正在读取车辆…';
+  renderVehicles();
   try{
     var m = await api('/api/vehicles');
-    state.vehicles = m.vehicles||[];
+    if(state !== current) return;
+    current.vehicles = m.vehicles||[];
+    current.vehicleStatus = '';
     renderAuth(); renderVehicles();
     if(state.vehicles.length && !state.sel){ selectVehicle(state.vehicles[0].sn) }
-  }catch(e){ toast(e.message,true) }
-  busy(btn,false);
+  }catch(e){
+    if(state !== current) return;
+    current.vehicleStatus = '车辆列表读取失败：'+e.message;
+    renderVehicles();
+  }finally{ busy(btn,false) }
 }
 
 function renderVehicles(){
   var el=$('vlist'); $('v-count').textContent = state.vehicles.length?('('+state.vehicles.length+')'):'';
-  if(!state.vehicles.length){ el.innerHTML='<div class="empty">暂无车辆，点"刷新"重试</div>'; return }
-  var h='';
+  var status = state.vehicleStatus || (!state.vehicles.length ? '暂无车辆' : '');
+  var h = status ? '<div class="empty" role="status">'+esc(status)+'</div>' : '';
   state.vehicles.forEach(function(v){
     h+='<div class="vcard'+(state.sel===v.sn?' on':'')+'" onclick="selectVehicle(\''+esc(v.sn)+'\')">'
      + '<div class="vname"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M12 8l4 7H8z"/><path d="M12 5V3"/></svg>'+esc(v.name||'未命名')
